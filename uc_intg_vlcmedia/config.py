@@ -1,5 +1,5 @@
 """
-Configuration Management for VLC Integration.
+Configuration for the VLC integration.
 
 :copyright: (c) 2025 by Meir Miyara.
 :license: MPL-2.0, see LICENSE for more details.
@@ -8,94 +8,87 @@ Configuration Management for VLC Integration.
 import json
 import logging
 import os
-from typing import Any, Dict, Optional
+from dataclasses import dataclass
+from typing import Any
+
+from ucapi_framework import BaseConfigManager
 
 _LOG = logging.getLogger(__name__)
 
 
-class Config:
-    """Configuration management for VLC integration."""
+@dataclass
+class VLCConfig:
+    identifier: str = ""
+    device_name: str = ""
+    host: str = ""
+    port: int = 8080
+    password: str = ""
 
-    def __init__(self, config_dir: str = None):
-        """Initialize configuration manager."""
-        if config_dir is None:
-            config_dir = os.getenv("UC_CONFIG_HOME", ".")
-        
-        self.config_dir = config_dir
-        self.config_file = os.path.join(config_dir, "config.json")
-        self._data: Dict[str, Any] = {}
-        self._devices: Dict[str, Dict[str, Any]] = {}
-        
-        # Ensure config directory exists
-        os.makedirs(config_dir, exist_ok=True)
 
-    def load(self):
-        """Load configuration from file."""
+class VLCConfigManager(BaseConfigManager[VLCConfig]):
+    """Reads and writes the original config.json layout: {"devices": {id: {host, port, password, device_name}}}."""
+
+    _extra: dict[str, Any] = {}
+
+    def load(self) -> bool:
+        if not os.path.exists(self._cfg_file_path):
+            return False
         try:
-            if os.path.exists(self.config_file):
-                with open(self.config_file, 'r', encoding='utf-8') as f:
-                    self._data = json.load(f)
-                    self._devices = self._data.get("devices", {})
-                _LOG.info("Configuration loaded from %s", self.config_file)
-            else:
-                _LOG.info("No configuration file found, using defaults")
-                self._data = {}
-                self._devices = {}
-        except Exception as e:
-            _LOG.error("Failed to load configuration: %s", e)
-            self._data = {}
-            self._devices = {}
+            with open(self._cfg_file_path, "r", encoding="utf-8") as f:
+                data = json.load(f)
+        except (OSError, json.JSONDecodeError) as err:
+            _LOG.error("Cannot read config file %s: %s", self._cfg_file_path, err)
+            return False
 
-    def reload_from_disk(self):
-        """Reload configuration from disk (for reboot survival)."""
-        self.load()
+        self._config.clear()
+        if isinstance(data, dict):
+            self._extra = {k: v for k, v in data.items() if k != "devices"}
+            devices = data.get("devices")
+            for device_id, entry in devices.items() if isinstance(devices, dict) else []:
+                if not isinstance(entry, dict) or not entry.get("host"):
+                    _LOG.warning("Skipping invalid device entry %s", device_id)
+                    continue
+                try:
+                    port = int(entry.get("port", 8080))
+                except (TypeError, ValueError):
+                    port = 8080
+                self._config.append(
+                    VLCConfig(
+                        identifier=str(device_id),
+                        device_name=str(entry.get("device_name") or f"VLC {entry['host']}"),
+                        host=str(entry["host"]),
+                        port=port,
+                        password=str(entry.get("password", "")),
+                    )
+                )
+        elif isinstance(data, list):
+            for item in data:
+                device = self.deserialize_device(item) if isinstance(item, dict) else None
+                if device:
+                    self._config.append(device)
+        _LOG.info("Loaded %d device(s) from configuration", len(self._config))
+        return True
 
-    def save(self):
-        """Save configuration to file."""
-        try:
-            self._data["devices"] = self._devices
-            with open(self.config_file, 'w', encoding='utf-8') as f:
-                json.dump(self._data, f, indent=2)
-            _LOG.info("Configuration saved to %s", self.config_file)
-        except Exception as e:
-            _LOG.error("Failed to save configuration: %s", e)
-
-    def add_device(self, device_id: str, host: str, port: int, password: str, device_name: str):
-        """Add a VLC device configuration."""
-        self._devices[device_id] = {
-            "host": host,
-            "port": port,
-            "password": password,
-            "device_name": device_name
+    def store(self) -> bool:
+        data = dict(self._extra)
+        data["devices"] = {
+            item.identifier: {
+                "host": item.host,
+                "port": item.port,
+                "password": item.password,
+                "device_name": item.device_name,
+            }
+            for item in self._config
         }
-        self.save()
-
-    def get_device(self, device_id: str) -> Optional[Dict[str, Any]]:
-        """Get device configuration by ID."""
-        return self._devices.get(device_id)
-
-    def get_all_devices(self) -> Dict[str, Dict[str, Any]]:
-        """Get all configured devices."""
-        return self._devices.copy()
-
-    def remove_device(self, device_id: str):
-        """Remove a device configuration."""
-        if device_id in self._devices:
-            del self._devices[device_id]
-            self.save()
-
-    def is_configured(self) -> bool:
-        """Check if at least one device is configured."""
-        return len(self._devices) > 0
-
-    def clear(self):
-        """Clear all configuration."""
-        self._data = {}
-        self._devices = {}
-        if os.path.exists(self.config_file):
-            os.remove(self.config_file)
-        _LOG.info("Configuration cleared")
-
-    def to_dict(self) -> Dict[str, Any]:
-        """Return configuration as dictionary."""
-        return self._data.copy()
+        tmp_path = f"{self._cfg_file_path}.tmp"
+        try:
+            os.makedirs(self._data_path, exist_ok=True)
+            with open(tmp_path, "w", encoding="utf-8") as f:
+                json.dump(data, f, indent=2)
+                f.flush()
+                os.fsync(f.fileno())
+            os.replace(tmp_path, self._cfg_file_path)
+            return True
+        except OSError as err:
+            _LOG.error("Cannot write the config file: %s", err)
+            return False

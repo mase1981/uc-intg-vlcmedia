@@ -1,6 +1,6 @@
 {
   "driver_id": "uc_intg_vlcmedia",
-  "version": "1.0.2",
+  "version": "1.1.0",
   "min_core_api": "0.20.0",
   "name": {
     "en": "VLC Media Player"
@@ -20,68 +20,19 @@
     },
     "settings": [
       {
-        "id": "host",
+        "id": "info",
         "label": {
-          "en": "VLC Player IP Address"
+          "en": "Setup information"
         },
         "field": {
-          "text": {
-            "value": ""
+          "label": {
+            "value": {
+              "en": "Enable the VLC HTTP interface and set its password (VLC: Tools > Preferences > Interface > Lua). Enter the IP address, port and password on the next screen."
+            }
           }
-        },
-        "required": true,
-        "description": {
-          "en": "IP address of the device running VLC (e.g., 192.168.1.100)"
-        }
-      },
-      {
-        "id": "port",
-        "label": {
-          "en": "HTTP Port"
-        },
-        "field": {
-          "number": {
-            "value": 8080,
-            "min": 1,
-            "max": 65535
-          }
-        },
-        "required": true,
-        "description": {
-          "en": "VLC HTTP interface port (default: 8080)"
-        }
-      },
-      {
-        "id": "password",
-        "label": {
-          "en": "Password"
-        },
-        "field": {
-          "password": {
-            "value": ""
-          }
-        },
-        "required": true,
-        "description": {
-          "en": "VLC HTTP interface password (set in VLC: Tools > Preferences > Interface > Lua)"
-        }
-      },
-      {
-        "id": "device_name",
-        "label": {
-          "en": "Device Name"
-        },
-        "field": {
-          "text": {
-            "value": ""
-          }
-        },
-        "required": true,
-        "description": {
-          "en": "Friendly name for this VLC player (e.g., Living Room PC, NVIDIA Shield)"
         }
       }
     ]
   },
-  "release_date": "2025-01-11"
+  "release_date": "2026-12-01"
 }

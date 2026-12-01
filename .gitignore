@@ -90,3 +90,7 @@ version_info.txt
 tools/
 test*
 
+
+# Testing files (local only, never push)
+tests/
+simulator/
